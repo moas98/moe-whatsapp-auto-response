@@ -1,0 +1,90 @@
+:root{
+  --ink:#0f2e2b; --bg:#eef3f1; --surface:#fff; --line:#d3dedb; --muted:#5b726d;
+  --accent:#1a9a4e; --accent-ink:#0d6b33; --warn:#a85f00; --danger:#b3361f; --focus:#0b6bcb;
+  --font:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.45 var(--font);color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.top{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--ink);color:#fff}
+.title{font-weight:650;flex:1;letter-spacing:.1px}
+.pill{font-size:12px;padding:3px 9px;border-radius:99px;max-width:55%;text-align:right}
+.pill-on{background:#1f5c3f;color:#c8f7da}.pill-off{background:#4a3a1c;color:#ffe2a8}
+.tabs{display:flex;background:var(--surface);border-bottom:1px solid var(--line)}
+.tabs button{flex:1;padding:10px;border:0;background:none;cursor:pointer;color:var(--muted);border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);font-weight:650;border-bottom-color:var(--accent)}
+main{flex:1;overflow:auto;padding:12px}
+.view[hidden],[hidden]{display:none!important}
+h2{font-size:15px;margin:14px 0 6px}
+.muted{color:var(--muted);font-size:12.5px}
+.toolbar{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.toolbar.sub{margin:0 0 6px}
+.spacer{flex:1}
+input[type=search],input[type=number],select,textarea{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:8px 10px;width:100%}
+input[type=search]{flex:1}select{width:auto}
+textarea{resize:vertical;min-height:90px}
+button{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--ink)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:650}
+button.primary:hover:not(:disabled){background:var(--accent-ink);border-color:var(--accent-ink)}
+button.danger{color:var(--danger);border-color:#e3b9b0}
+button.link{border:0;background:none;padding:2px 4px;color:var(--accent-ink);text-decoration:underline}
+.testmode{display:flex;gap:8px;align-items:center;font-size:13px;margin:4px 0 8px}
+.banner{padding:9px 11px;border-radius:8px;margin-bottom:10px;background:#fff2d9;border:1px solid #efc977;color:#5a3a00}
+.banner.err{background:#fde7e2;border-color:#e8aa9d;color:#6e1c0d}
+.groups{list-style:none;margin:0 0 12px;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--surface);max-height:300px;overflow:auto}
+.groups li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid var(--line);border-left:4px solid transparent}
+.groups li:last-child{border-bottom:0}
+.groups li.disabled{opacity:.55}
+.groups label{display:flex;gap:10px;align-items:center;flex:1;min-width:0;cursor:pointer}
+.gname{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gmeta{font-size:12px;color:var(--muted)}
+.gtext{min-width:0;flex:1}
+.empty{padding:16px;text-align:center}
+.composer{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.composer label{font-weight:600;display:block;margin-bottom:4px}
+.row{display:flex;justify-content:space-between;gap:8px;margin:6px 0 8px}
+.composer .primary{width:100%}
+.bar{height:10px;background:#d9e5e1;border-radius:6px;overflow:hidden;margin:8px 0}
+#barFill{height:100%;width:0;background:var(--accent);transition:width .25s}
+.run li{cursor:default}
+.run li[data-s=pending]{border-left-color:#c2cfcb}
+.run li[data-s=sending]{border-left-color:var(--focus);background:#eef6ff}
+.run li[data-s=sent]{border-left-color:var(--accent)}
+.run li[data-s=failed]{border-left-color:var(--danger);background:#fff4f1}
+.run li[data-s=skipped]{border-left-color:var(--warn)}
+.st{font-size:12px;font-weight:650;white-space:nowrap}
+.actions{justify-content:flex-start}
+.history{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.history details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.history summary{cursor:pointer;display:flex;gap:8px;align-items:baseline}
+.history .hm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.history table{width:100%;margin-top:8px;border-collapse:collapse;font-size:13px}
+.history td{padding:4px 0;border-top:1px solid var(--line)}
+.history td:last-child{text-align:right;font-weight:600}
+dialog{border:1px solid var(--line);border-radius:12px;padding:16px;width:min(92vw,380px);color:var(--ink)}
+dialog::backdrop{background:rgba(15,46,43,.45)}
+dialog h2{margin-top:0}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;max-height:140px;overflow:auto;font:13px/1.4 var(--font);margin:4px 0 10px}
+.label{font-weight:600;font-size:13px}
+.confirm-groups{margin:4px 0 10px;padding-left:18px;max-height:130px;overflow:auto}
+@media (prefers-reduced-motion:reduce){#barFill{transition:none}}
+
+.seg{display:flex;margin-bottom:10px;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--surface)}
+.seg button{flex:1;border:0;border-radius:0;background:none;padding:7px}
+.seg button[aria-selected=true]{background:var(--ink);color:#fff;font-weight:650}
+
+.lists{display:flex;gap:6px;margin:0 0 8px}
+.lists select{flex:1;min-width:0;width:auto}
+.lists button{padding:6px 9px;font-size:13px}
+.attach{display:flex;align-items:center;gap:8px;margin:8px 0 4px;flex-wrap:wrap}
+.attach button{padding:6px 10px}
+#fileInfo{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.delayrow{display:flex;align-items:center;gap:8px;margin:8px 0}
+.delayrow label{font-weight:400;margin:0;flex:1}
+.delayin{width:76px!important}
+input[type=text]{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:8px 10px;width:100%;margin:6px 0 10px}
+#confirmFile,#confirmDelay{margin:2px 0 8px}

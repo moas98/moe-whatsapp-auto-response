@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moe WhatsApp Auto Response</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<header class="top">
+  <img src="../icons/icon48.png" alt="" width="28" height="28">
+  <div class="title">Moe WhatsApp Auto Response</div>
+  <div id="pill" class="pill pill-off" role="status">Checking…</div>
+</header>
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="broadcast" aria-selected="true">Broadcast</button>
+  <button role="tab" data-tab="history" aria-selected="false">History</button>
+  <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+</nav>
+
+<main>
+<section id="tab-broadcast" class="view">
+  <div id="banner" class="banner" hidden></div>
+
+  <div id="pick">
+    <div class="seg" role="tablist" aria-label="Recipient type">
+      <button id="viewGroups" role="tab" aria-selected="true">Groups</button>
+      <button id="viewChats" role="tab" aria-selected="false">Personal chats</button>
+      <button id="viewMix" role="tab" aria-selected="false">Mix</button>
+    </div>
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search" aria-label="Search">
+      <select id="sort" aria-label="Sort groups">
+        <option value="name">A–Z</option>
+        <option value="members">Most members</option>
+        <option value="recent">Recent activity</option>
+      </select>
+    </div>
+    <div class="toolbar sub">
+      <span id="count" class="muted">Nothing loaded</span>
+      <span class="spacer"></span>
+      <button id="selAll" class="link">Select all</button>
+      <button id="selNone" class="link">Clear</button>
+      <button id="refresh" class="link">Refresh</button>
+    </div>
+    <label class="testmode"><input type="checkbox" id="testMode"> Test mode: send to one recipient only</label>
+    <div class="lists">
+      <select id="listSel" aria-label="Saved lists"></select>
+      <button id="listLoad">Load</button>
+      <button id="listSave">Save selection</button>
+      <button id="listDel" class="danger">Delete</button>
+    </div>
+    <ul id="groups" class="groups" aria-label="Recipients"></ul>
+
+    <div class="composer">
+      <label for="msg">Message</label>
+      <textarea id="msg" dir="auto" rows="5" placeholder="Write the message to send to the selected recipients"></textarea>
+      <div class="attach">
+        <input type="file" id="file" hidden>
+        <button id="attachBtn" type="button">Attach file or image</button>
+        <span id="fileInfo" class="muted">No file attached</span>
+        <button id="fileRemove" class="link" type="button" hidden>Remove</button>
+      </div>
+      <label class="testmode" id="asDocRow" hidden><input type="checkbox" id="asDoc"> Send as a file (keep original quality)</label>
+      <div class="delayrow"><label for="delayMain">Wait between messages</label><input id="delayMain" class="delayin" type="number" min="3" max="600" step="1"> <span class="muted">seconds</span></div>
+      <div class="row">
+        <span class="muted">Characters: <b id="chars">0</b></span>
+        <span class="muted">Selected: <b id="selCount">0</b></span>
+      </div>
+      <button id="send" class="primary" disabled>Review and send</button>
+    </div>
+  </div>
+
+  <div id="run" hidden>
+    <h2 id="runTitle">Sending</h2>
+    <div class="bar"><div id="barFill"></div></div>
+    <div class="row"><span id="runCount">0 / 0 groups done</span><span id="runWait" class="muted"></span></div>
+    <div class="delayrow"><label>Wait between messages</label><input class="delayin" type="number" min="3" max="600" step="1" aria-label="Wait between messages in seconds"> <span class="muted">seconds</span></div>
+    <ul id="runList" class="groups run"></ul>
+    <div class="row actions">
+      <button id="pause">Pause</button>
+      <button id="cancel" class="danger">Cancel</button>
+      <button id="done" class="primary" hidden>Back to groups</button>
+    </div>
+  </div>
+</section>
+
+<section id="tab-history" class="view" hidden>
+  <ul id="history" class="history"></ul>
+  <p id="historyEmpty" class="muted empty">No broadcasts yet. Your sent messages will be listed here.</p>
+</section>
+
+<section id="tab-settings" class="view" hidden>
+  <h2>Sending speed</h2>
+  <label for="delay">Seconds between messages (3–600)</label>
+  <input id="delay" class="delayin" type="number" min="3" max="600" step="1">
+  <p class="muted">A fixed pause between groups. Long or fast broadcasts can get an account restricted; if WhatsApp reports a restriction, this tool pauses instead of retrying.</p>
+  <h2>Local data</h2>
+  <p class="muted">Everything stays in this browser. History keeps a short message preview, recipient names, the attached file's name and results. Saved lists keep recipient names and IDs. Attached files are never stored.</p>
+  <button id="clearHistory">Clear history</button>
+  <button id="clearLists">Delete all saved lists</button>
+  <h2>Session</h2>
+  <p class="muted">Your WhatsApp login belongs to WhatsApp Web in the browser; this extension never reads or stores it.</p>
+  <button id="logout" class="danger">Log out of WhatsApp Web</button>
+</section>
+</main>
+
+<dialog id="confirm">
+  <form method="dialog" id="confirmForm">
+    <h2>Confirm broadcast</h2>
+    <div id="confirmMode" class="muted"></div>
+    <div class="label">Message</div>
+    <pre id="confirmMsg" dir="auto"></pre>
+    <div id="confirmFile" class="muted" hidden></div>
+    <div id="confirmDelay" class="muted"></div>
+    <div class="label">Recipients (<span id="confirmTotal">0</span>)</div>
+    <ul id="confirmGroups" class="confirm-groups"></ul>
+    <div class="row actions">
+      <button value="cancel">Cancel</button>
+      <button value="ok" class="primary" id="confirmOk">Send now</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="saveListDlg">
+  <form method="dialog">
+    <h2>Save selection</h2>
+    <p class="muted"><span id="saveListInfo"></span> Saving under an existing name updates that list.</p>
+    <input id="saveListName" type="text" maxlength="60" placeholder="List name" dir="auto" aria-label="List name">
+    <div class="row actions"><button value="cancel">Cancel</button><button value="ok" class="primary" id="saveListOk">Save</button></div>
+  </form>
+</dialog>
+<dialog id="delListDlg">
+  <form method="dialog">
+    <h2>Delete saved list?</h2>
+    <p class="muted" id="delListInfo"></p>
+    <div class="row actions"><button value="cancel">Cancel</button><button value="ok" class="danger">Delete</button></div>
+  </form>
+</dialog>
+<dialog id="confirmLogout">
+  <form method="dialog">
+    <h2>Log out of WhatsApp Web?</h2>
+    <p class="muted">You will need to scan the QR code again to reconnect.</p>
+    <div class="row actions"><button value="cancel">Cancel</button><button value="ok" class="danger">Log out</button></div>
+  </form>
+</dialog>
+<script src="panel.js"></script>
+</body>
+</html>
