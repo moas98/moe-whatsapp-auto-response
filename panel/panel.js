@@ -3,14 +3,14 @@ const $ = (id) => document.getElementById(id);
 const WA_URL = 'https://web.whatsapp.com/*';
 
 const S = {
-  groups: [], chats: [], lists: [], file: null, view: 'groups', selected: new Set(), connected: false, loadedOnce: false,
-  settings: { delaySec: 15 }, history: [], run: null,
+  groups: [], chats: [], lists: [], file: null, compat: null, testing: false, draft: '', view: 'groups', selected: new Set(), connected: false, loadedOnce: false,
+  settings: { delaySec: 15, override: false }, history: [], run: null,
 };
 
 /* ---------- storage ---------- */
 async function loadStore() {
-  const d = await chrome.storage.local.get(['settings', 'history', 'lists']);
-  S.lists = d.lists || [];
+  const d = await chrome.storage.local.get(['settings', 'history', 'lists', 'draft']);
+  S.lists = d.lists || []; S.draft = d.draft || '';
   if (d.settings) Object.assign(S.settings, d.settings);
   S.history = d.history || [];
   // A broadcast that was still "running" when the panel closed is never resumed automatically.
@@ -46,9 +46,11 @@ async function checkStatus() {
   else if (!r.data.injected) text = 'Reload the WhatsApp Web tab';
   else if (!r.data.ready) text = 'Waiting for login: scan the QR in WhatsApp Web';
   else { on = true; text = 'Connected'; }
-  setPill(on, text);
+  const needsUpdate = on && S.compat && !S.compat.ok;
+  setPill(on && !needsUpdate, needsUpdate ? 'Connected · update needed' : text);
   const was = S.connected; S.connected = on;
   if (on && (!was || !S.loadedOnce)) loadGroups();
+  if (on && (!was || !S.compat)) runSelfTest();
   return on;
 }
 
@@ -115,13 +117,14 @@ function updateCounts() {
   $('selCount').textContent = S.selected.size;
   $('chars').textContent = $('msg').value.length;
   const test = $('testMode').checked;
-  const ok = S.connected && ($('msg').value.trim() || S.file) && S.selected.size > 0 && (!test || S.selected.size === 1) && !S.run;
+  const ok = S.connected && ($('msg').value.trim() || S.file) && S.selected.size > 0 && (!test || S.selected.size === 1) && !S.run && !compatBlocked();
   $('send').disabled = !ok;
   $('send').textContent = test ? 'Review and send test message' : 'Review and send';
 }
 
 /* ---------- confirm + broadcast ---------- */
-function openConfirm() {
+async function openConfirm() {
+  if (!(await ensureCompat())) return;
   const items = [...S.groups, ...S.chats].filter((g) => S.selected.has(g.id) && g.canSend);
   if (!items.length) return;
   $('confirmMode').textContent = $('testMode').checked ? 'Test mode: one group only.' : '';
@@ -152,13 +155,13 @@ async function startBroadcast(ids) {
   const test = $('testMode').checked;
   const items = ids.map((id) => { const g = [...S.groups, ...S.chats].find((x) => x.id === id); return { id, name: g ? g.name + (g.kind === 'user' ? ' (chat)' : '') : id, status: 'pending', error: '' }; });
   const rec = { id: crypto.randomUUID(), date: Date.now(), preview: text.trim().slice(0, 80), file: S.file ? S.file.name : '', test, status: 'running',
-    groups: items.map((i) => ({ name: i.name, status: 'pending', error: '' })) };
+    groups: items.map((i) => ({ id: i.id, name: i.name, status: 'pending', error: '' })) };
   S.history.unshift(rec); await saveHistory();
   S.run = { rec, items, text, file: S.file, asDoc: $('asDoc').checked, staged: false, restage: 0, sentKeys: new Set(), paused: false, cancelled: false, fails: 0, wake: null };
   banner(''); showRun(); renderRun(); runQueue();
 }
 function persist() {
-  const r = S.run; r.rec.groups = r.items.map((i) => ({ name: i.name, status: i.status, error: i.error }));
+  const r = S.run; r.rec.groups = r.items.map((i) => ({ id: i.id, name: i.name, status: i.status, error: i.error }));
   return saveHistory();
 }
 async function waitWhilePaused() { while (S.run.paused && !S.run.cancelled) await sleep(300); }
@@ -202,6 +205,12 @@ async function runQueue() {
       const res = await call('send', { chatId: item.id, text: r.text, fileId: r.file ? r.file.id : null, asDocument: r.asDoc });
       if (res.ok) { r.sentKeys.add(key); item.status = 'sent'; r.fails = 0; break; }
       const err = res.error || 'Unknown error';
+      // WhatsApp Web's internals changed: stop at the FIRST occurrence instead of failing every recipient.
+      if (res.compat) {
+        item.status = 'pending'; item.error = ''; first = true; renderRun(); await persist();
+        pauseWith(`Paused: WhatsApp Web changed and the sending library can no longer send (${err.slice(0, 90)}). Nothing more will be sent. See Settings > Compatibility.`, true);
+        runSelfTest(); continue;
+      }
       if (err === 'FILE_NOT_STAGED' && ++r.restage <= 3) { r.staged = false; item.status = 'pending'; first = true; continue; }
       if (FATAL.test(err)) { item.status = 'pending'; renderRun(); pauseWith('Paused: lost connection to WhatsApp Web. Press Resume when it is back.', true); continue; }
       item.status = 'failed'; item.error = err.slice(0, 120); r.fails++;
@@ -263,7 +272,15 @@ function renderHistory() {
       const b = document.createElement('td'); b.textContent = LABEL[g.status] || g.status; if (g.error) b.title = g.error;
       tr.append(a, b); tb.appendChild(tr);
     }
-    d.appendChild(tb); li.appendChild(d); ul.appendChild(li);
+    d.appendChild(tb);
+    const unsent = h.groups.filter((g) => g.id && g.status !== 'sent');
+    if (unsent.length) {
+      const rb = document.createElement('button'); rb.className = 'link'; rb.type = 'button';
+      rb.textContent = `Retry unsent (${unsent.length})`; rb.disabled = !!S.run;
+      rb.addEventListener('click', () => retryUnsent(unsent.map((g) => g.id)));
+      d.appendChild(rb);
+    }
+    li.appendChild(d); ul.appendChild(li);
   }
 }
 
@@ -350,6 +367,70 @@ $('delListDlg').addEventListener('close', () => {
 });
 $('clearLists').addEventListener('click', () => { S.lists = []; saveLists(); renderLists(); });
 
+/* ---------- compatibility ---------- */
+function compatBlocked() { return !!(S.compat && !S.compat.ok && !S.settings.override); }
+async function runSelfTest() {
+  if (S.testing) return S.compat;
+  S.testing = true;
+  try {
+    const r = await call('selfTest');
+    if (r.ok) S.compat = r.data;
+    else if (r.error === 'UNKNOWN_CMD') S.compat = { ok: false, version: '', wa: '', checks: [{ name: 'Page bridge', ok: false, critical: true, detail: 'Reload the WhatsApp Web tab so the new extension version loads.' }] };
+    else S.compat = null;
+  } finally { S.testing = false; }
+  renderCompat(); updateCounts();
+  if (S.compat && !S.compat.ok) libUpdateCheck();
+  return S.compat;
+}
+async function ensureCompat() {
+  await runSelfTest();
+  if (compatBlocked()) { banner('Sending is turned off because the compatibility check failed. See Settings > Compatibility.', true); return false; }
+  return true;
+}
+function renderCompat() {
+  const c = S.compat, bar = $('compatBar'), ul = $('compatList'); ul.textContent = '';
+  if (!c) { $('compatSummary').textContent = 'Not checked yet. Connect WhatsApp Web first.'; bar.hidden = true; return; }
+  $('compatSummary').textContent = (c.ok ? 'All checks passed. ' : 'Problem found. ') + `Library wa-js ${c.version || '?'}` + (c.wa ? ` · WhatsApp Web ${c.wa}` : '');
+  for (const k of c.checks) {
+    const li = document.createElement('li');
+    const m = document.createElement('span'); m.className = k.ok ? 'ok' : 'bad'; m.textContent = k.ok ? '✓' : (k.critical ? '✗' : '!');
+    const t = document.createElement('span'); t.textContent = k.name;
+    li.append(m, t);
+    if (k.detail) { const d = document.createElement('span'); d.className = 'd'; d.textContent = '· ' + k.detail; li.appendChild(d); }
+    ul.appendChild(li);
+  }
+  if (S.connected) setPill(c.ok, c.ok ? 'Connected' : 'Connected · update needed');
+  bar.hidden = c.ok;
+  $('compatMsg').textContent = S.settings.override
+    ? 'Compatibility check failed, but sending is allowed by your override.'
+    : 'WhatsApp Web changed and the sending library is out of date. Sending is turned off so messages do not fail one by one.';
+}
+const cmpVer = (a, b) => { const p = (s) => String(s).split(/[.-]/).slice(0, 3).map((n) => parseInt(n, 10) || 0); const x = p(a), y = p(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+async function libUpdateCheck() {
+  const el = $('libInfo'); el.textContent = 'Checking for a newer library…';
+  try {
+    const r = await fetch('https://registry.npmjs.org/@wppconnect/wa-js/latest', { cache: 'no-store' });
+    const latest = (await r.json()).version; const cur = S.compat && S.compat.version;
+    if (!cur) el.textContent = `Latest wa-js: ${latest}.`;
+    else if (cmpVer(latest, cur) > 0) el.textContent = `A newer wa-js ${latest} is available (installed ${cur}). Run update-wa-js.bat in the extension folder, then reload the extension on the extensions page and reload the WhatsApp Web tab.`;
+    else el.textContent = `The library is up to date (${cur}). If sending still fails, WhatsApp changed again and the library team has not released a fix yet. Check again in a day or two.`;
+  } catch (e) { el.textContent = 'Could not reach the npm registry to check for updates.'; }
+}
+function retryUnsent(ids) {
+  if (S.run) return;
+  if (!S.loadedOnce) { banner('Connect WhatsApp Web first so the recipients can be matched.', true); document.querySelector('.tabs [data-tab=broadcast]').click(); return; }
+  const known = new Map(allItems().map((g) => [g.id, g]));
+  const found = ids.filter((id) => known.has(id) && known.get(id).canSend);
+  S.selected = new Set(found);
+  document.querySelector('.tabs [data-tab=broadcast]').click();
+  setView('mix');
+  banner(`Loaded ${found.length} of ${ids.length} unsent recipients. Check your message, then review and send.`);
+}
+$('compatRun').addEventListener('click', () => { if (!S.connected) { $('compatSummary').textContent = 'Connect WhatsApp Web first.'; return; } runSelfTest(); });
+$('libCheck').addEventListener('click', libUpdateCheck);
+$('compatGo').addEventListener('click', () => document.querySelector('.tabs [data-tab=settings]').click());
+$('override').addEventListener('change', () => { S.settings.override = $('override').checked; saveSettings(); renderCompat(); updateCounts(); });
+
 /* ---------- wiring ---------- */
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-selected', x === b));
@@ -374,7 +455,8 @@ $('selAll').addEventListener('click', () => {
 $('selNone').addEventListener('click', () => { S.selected.clear(); renderGroups(); });
 $('refresh').addEventListener('click', loadGroups);
 $('testMode').addEventListener('change', () => { if ($('testMode').checked && S.selected.size > 1) S.selected = new Set([...S.selected].slice(0, 1)); renderGroups(); });
-$('msg').addEventListener('input', updateCounts);
+let draftT;
+$('msg').addEventListener('input', () => { updateCounts(); clearTimeout(draftT); draftT = setTimeout(() => chrome.storage.local.set({ draft: $('msg').value }), 400); });
 $('send').addEventListener('click', openConfirm);
 $('pause').addEventListener('click', () => { const r = S.run; r.paused = !r.paused; $('pause').textContent = r.paused ? 'Resume' : 'Pause'; if (!r.paused) banner(''); });
 $('cancel').addEventListener('click', () => { if (S.run) { S.run.cancelled = true; S.run.paused = false; } });
@@ -395,7 +477,8 @@ window.addEventListener('beforeunload', (e) => { if (S.run && S.run.rec.status =
 (async function init() {
   await loadStore();
   setDelayInputs();
-  renderLists(); renderFile();
+  $('msg').value = S.draft; $('override').checked = !!S.settings.override;
+  renderLists(); renderFile(); renderCompat();
   renderHistory(); renderGroups();
   await checkStatus();
   setInterval(() => { if (!S.run || S.run.paused) checkStatus(); }, 5000);

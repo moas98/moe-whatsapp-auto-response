@@ -2,6 +2,34 @@
 (() => {
   const REQ = 'moe-wa-req', RES = 'moe-wa-res';
 
+  // Errors that mean "WhatsApp Web's internals changed", as opposed to a normal per-chat failure.
+  const isCompatError = (e) => e instanceof TypeError ||
+    /is not a function|is not a constructor|is not defined|undefined \(reading|Cannot read prop|Cannot destructure|account LID is unavailable/i.test(String((e && e.message) || e));
+
+  // Best-effort shim: WhatsApp renames internal getters from time to time. If the one the library
+  // expects is missing but a known sibling exists, bridge the gap instead of failing every send.
+  function applyShims() {
+    try {
+      const up = window.WPP && WPP.whatsapp && WPP.whatsapp.UserPrefs;
+      if (up && typeof up.getMeLidUserOrThrow !== 'function') {
+        const alt = ['getMaybeMeLidUser', 'getMeUserLid', 'getMaybeMeLid'].find((n) => typeof up[n] === 'function');
+        if (alt) up.getMeLidUserOrThrow = function () {
+          const v = up[alt]();
+          if (!v) throw new Error('The account LID is unavailable');
+          return v;
+        };
+      }
+    } catch (e) { /* shims are optional */ }
+  }
+
+  const waVersion = () => { try { return (window.Debug && window.Debug.VERSION) || ''; } catch (e) { return ''; } };
+  const summarize = (checks) => ({
+    ok: checks.every((c) => c.ok || !c.critical),
+    version: (window.WPP && WPP.version) || '',
+    wa: waVersion(),
+    checks,
+  });
+
   const ready = () => !!(window.WPP && WPP.isReady && WPP.conn && WPP.conn.isMainReady && WPP.conn.isMainReady());
 
   async function listGroups() {
@@ -56,7 +84,32 @@
       return { size: u8.length };
     },
     async unstageFile() { staged.clear(); return true; },
+    // Dry run: exercises the same internals a send uses, without sending anything.
+    async selfTest() {
+      const checks = [];
+      const add = (name, ok, detail, critical = true) => checks.push({ name, ok: !!ok, detail: detail || '', critical });
+      add('Library loaded', !!window.WPP, window.WPP ? '' : 'wa-js is not loaded in this tab. Reload the WhatsApp Web tab.');
+      if (!window.WPP) return summarize(checks);
+      applyShims();
+      const isReady = ready();
+      add('WhatsApp Web ready', isReady, isReady ? '' : 'Still loading, or not logged in yet.');
+      const need = [['chat.list', true], ['chat.sendTextMessage', true], ['chat.sendFileMessage', false], ['conn.getMyUserWid', true], ['conn.getMyUserLid', true]];
+      for (const [path, crit] of need) {
+        const fn = path.split('.').reduce((o, k) => (o ? o[k] : undefined), window.WPP);
+        add('API ' + path, typeof fn === 'function', typeof fn === 'function' ? '' : 'Missing in this library build', crit);
+      }
+      if (isReady) {
+        for (const k of ['getMyUserWid', 'getMyUserLid']) {
+          try { const v = WPP.conn[k](); add('Account identity (' + k + ')', !!v, v ? '' : 'Returned nothing'); }
+          catch (e) { add('Account identity (' + k + ')', false, String((e && e.message) || e).slice(0, 140)); }
+        }
+        try { const l = await WPP.chat.list({ onlyGroups: true }); add('Chat list', true, l.length + ' groups'); }
+        catch (e) { add('Chat list', false, String((e && e.message) || e).slice(0, 140)); }
+      }
+      return summarize(checks);
+    },
     async status() {
+      applyShims();
       return { injected: !!window.WPP, ready: ready(), authenticated: ready() ? !!WPP.conn.isAuthenticated() : false };
     },
     async groups() {
@@ -68,6 +121,7 @@
       return listChats();
     },
     async send({ chatId, text, fileId, asDocument }) {
+      applyShims();
       if (!ready()) throw new Error('NOT_READY');
       if (typeof chatId !== 'string' || !/@(g\.us|c\.us|lid)$/.test(chatId)) throw new Error('NOT_A_CHAT');
       if (fileId) {
@@ -100,7 +154,7 @@
       const data = await handlers[cmd](args || {});
       window.postMessage({ source: RES, id, ok: true, data }, '*');
     } catch (e) {
-      window.postMessage({ source: RES, id, ok: false, error: String((e && e.message) || e) }, '*');
+      window.postMessage({ source: RES, id, ok: false, error: String((e && e.message) || e), compat: isCompatError(e) }, '*');
     }
   });
 })();

@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Moe WhatsApp Auto Response",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Send one message to the WhatsApp groups you choose, from your own logged-in WhatsApp Web session. Local only.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "sidePanel", "tabs"],
-  "host_permissions": ["https://web.whatsapp.com/*"],
+  "host_permissions": ["https://web.whatsapp.com/*", "https://registry.npmjs.org/*"],
   "background": { "service_worker": "src/background.js" },
   "side_panel": { "default_path": "panel/panel.html" },
   "action": {

@@ -88,3 +88,9 @@ pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px s
 .delayin{width:76px!important}
 input[type=text]{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:8px 10px;width:100%;margin:6px 0 10px}
 #confirmFile,#confirmDelay{margin:2px 0 8px}
+
+.compat{list-style:none;margin:6px 0 8px;padding:0}
+.compat li{display:flex;gap:6px;font-size:12.5px;padding:2px 0}
+.compat .ok{color:var(--accent-ink);font-weight:700}.compat .bad{color:var(--danger);font-weight:700}
+.compat .d{color:var(--muted)}
+#tab-settings .actions{margin:6px 0}

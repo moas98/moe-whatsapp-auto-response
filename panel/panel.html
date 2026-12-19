@@ -20,6 +20,7 @@
 
 <main>
 <section id="tab-broadcast" class="view">
+  <div id="compatBar" class="banner err" hidden><span id="compatMsg"></span> <button id="compatGo" class="link" type="button">Details</button></div>
   <div id="banner" class="banner" hidden></div>
 
   <div id="pick">
@@ -96,9 +97,15 @@
   <input id="delay" class="delayin" type="number" min="3" max="600" step="1">
   <p class="muted">A fixed pause between groups. Long or fast broadcasts can get an account restricted; if WhatsApp reports a restriction, this tool pauses instead of retrying.</p>
   <h2>Local data</h2>
-  <p class="muted">Everything stays in this browser. History keeps a short message preview, recipient names, the attached file's name and results. Saved lists keep recipient names and IDs. Attached files are never stored.</p>
+  <p class="muted">Everything stays in this browser. History keeps a short message preview, recipient names, the attached file's name and results. Saved lists keep recipient names and IDs. Your message draft is kept so you can retry after an interruption. Attached files are never stored.</p>
   <button id="clearHistory">Clear history</button>
   <button id="clearLists">Delete all saved lists</button>
+  <h2>Compatibility</h2>
+  <p class="muted" id="compatSummary">Not checked yet.</p>
+  <ul id="compatList" class="compat"></ul>
+  <div class="row actions"><button id="compatRun" type="button">Run check</button><button id="libCheck" type="button">Check for library update</button></div>
+  <p class="muted" id="libInfo"></p>
+  <label class="testmode"><input type="checkbox" id="override"> Allow sending even if the check fails (not recommended)</label>
   <h2>Session</h2>
   <p class="muted">Your WhatsApp login belongs to WhatsApp Web in the browser; this extension never reads or stores it.</p>
   <button id="logout" class="danger">Log out of WhatsApp Web</button>

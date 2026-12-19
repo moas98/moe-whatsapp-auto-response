@@ -1,27 +1,26 @@
-# Moe WhatsApp Auto Response (v0.1.1, untested proof of concept (wa-js 4.7.1))
+# Moe WhatsApp Auto Response (v0.2.0)
 
-Sends one message to WhatsApp groups you pick, using your own logged-in WhatsApp Web tab.
+Sends one message (and optionally one file) to the WhatsApp groups and chats you pick, using your own
+logged-in WhatsApp Web tab. Uses the unofficial wa-js library (bundled in vendor/, currently 4.8.6).
+WhatsApp does not sanction this; accounts can be restricted. Keep delays conservative.
 
-## Install (Chrome or Edge, version 116+)
-1. Unzip this folder.
-2. Open `chrome://extensions` (Edge: `edge://extensions`) and turn on Developer mode.
-3. Click Load unpacked and choose the unzipped `moe-whatsapp-auto-response` folder.
-4. Open https://web.whatsapp.com, scan the QR code (first time only), and keep that tab open.
-5. Click the extension icon to open the side panel.
+## Install (Chrome or Edge 116+)
+1. Unzip. Open `chrome://extensions` (Edge: `edge://extensions`), turn on Developer mode.
+2. Load unpacked, choose this folder. Open https://web.whatsapp.com, scan the QR once, keep the tab open.
+3. Click the extension icon to open the side panel. First run: Test mode, one chat you control.
 
-## First run
-Turn on Test mode, pick ONE group you control, send a short message, and confirm it arrives.
-If the group list is empty or sending fails, reload the WhatsApp Web tab and try again,
-then send me the error shown in the panel.
+## When it stops working after a WhatsApp update
+WhatsApp changes its internals every few weeks, which can break wa-js. The extension now protects you:
+- A compatibility check runs on connect and before every send. If it fails, sending is turned off.
+- If a send breaks mid-broadcast, it pauses at the FIRST failure and leaves everyone else untouched.
+- History > "Retry unsent" reloads the recipients that did not get the message (your draft text is kept).
+
+To fix it: run `update-wa-js.bat` (or `node update-wa-js.mjs`) in this folder. It downloads the newest wa-js from
+npm, verifies its integrity hash and replaces vendor/wppconnect-wa.js (Node 18+ required). Then press Reload on the
+extension in `chrome://extensions`, reload the WhatsApp Web tab, and run Settings > Compatibility > Run check.
+If the newest wa-js is already installed, wait for the library team to publish a fix (usually a day or two).
 
 ## Notes
-- Uses the unofficial wa-js library (bundled in vendor/). WhatsApp does not sanction this;
-  an account can be restricted. The queue uses a fixed pause between groups and stops on errors.
-- Closing the side panel stops a running broadcast; it never resumes by itself.
-- Data stays in the browser (chrome.storage.local). No network requests are made by this extension.
-- Recipients: the Groups tab lists your groups; the Personal chats tab lists one-to-one chats that already exist
-  in WhatsApp Web (it never creates new chats). Status, broadcast lists and channels are excluded.
-- Attachments: one file per broadcast (up to 20 MB). Images and videos are sent as media with your text as the
-  caption, or tick "Send as a file" to keep original quality. Other files are sent as documents.
-- Wait between messages: set in the composer, while sending, or in Settings (3 to 600 seconds, fixed delay).
-- Saved lists: select recipients, press "Save selection", and load them later from the dropdown.
+- The only network request the extension makes is the optional update check to registry.npmjs.org.
+- Attachments: one file per broadcast (max 20 MB). Closing the side panel stops a running broadcast; it never resumes by itself.
+- Data stays in the browser (chrome.storage.local).
