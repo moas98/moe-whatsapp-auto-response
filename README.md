@@ -24,3 +24,8 @@ If the newest wa-js is already installed, wait for the library team to publish a
 - The only network request the extension makes is the optional update check to registry.npmjs.org.
 - Attachments: one file per broadcast (max 20 MB). Closing the side panel stops a running broadcast; it never resumes by itself.
 - Data stays in the browser (chrome.storage.local).
+
+## Publishing
+
+See [Chrome Web Store publishing](./README-chrome-web-store-publishing.md) for GitHub Actions setup,
+OAuth secrets, tagged releases, and manual publication.

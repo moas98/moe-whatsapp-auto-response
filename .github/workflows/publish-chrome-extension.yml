@@ -1,0 +1,155 @@
+name: Package and publish Chrome extension
+
+on:
+  push:
+    tags:
+      - "v*"
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to the Chrome Web Store"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  validate-package-publish:
+    runs-on: ubuntu-latest
+    env:
+      ZIP_NAME: moe-whatsapp-auto-response.zip
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validate extension
+        run: node scripts/validate-extension.mjs
+
+      - name: Validate tag version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          manifest_version=$(node -p "require('./manifest.json').version")
+          tag_version="${GITHUB_REF_NAME#v}"
+          if [ "$manifest_version" != "$tag_version" ]; then
+            echo "::error::manifest.json version $manifest_version does not match tag v$tag_version"
+            exit 1
+          fi
+          echo "Validated manifest version $manifest_version"
+
+      - name: Package extension
+        shell: bash
+        run: |
+          zip -r "$ZIP_NAME" \
+            manifest.json \
+            src \
+            panel \
+            vendor \
+            icons
+          unzip -t "$ZIP_NAME"
+
+      - name: Upload GitHub Actions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chrome-extension-${{ github.ref_name }}
+          path: ${{ env.ZIP_NAME }}
+          if-no-files-found: error
+
+      - name: Create or update GitHub release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 ||
+            gh release create "${GITHUB_REF_NAME}" --generate-notes --title "Moe WhatsApp Auto Response ${GITHUB_REF_NAME}"
+          gh release upload "${GITHUB_REF_NAME}" "$ZIP_NAME" --clobber
+
+      - name: Publish to Chrome Web Store
+        if: github.event_name == 'release' || github.event_name == 'push' || inputs.publish == true
+        env:
+          CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          missing=""
+          [ -n "${CHROME_EXTENSION_ID:-}" ] || missing="$missing CHROME_EXTENSION_ID"
+          [ -n "${CHROME_CLIENT_ID:-}" ] || missing="$missing CHROME_CLIENT_ID"
+          [ -n "${CHROME_CLIENT_SECRET:-}" ] || missing="$missing CHROME_CLIENT_SECRET"
+          [ -n "${CHROME_REFRESH_TOKEN:-}" ] || missing="$missing CHROME_REFRESH_TOKEN"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub Actions secrets:$missing"
+            exit 1
+          fi
+
+          token_response=$(
+            curl --fail --silent --show-error \
+              --request POST "https://oauth2.googleapis.com/token" \
+              --header "Content-Type: application/x-www-form-urlencoded" \
+              --data-urlencode "client_id=${CHROME_CLIENT_ID}" \
+              --data-urlencode "client_secret=${CHROME_CLIENT_SECRET}" \
+              --data-urlencode "refresh_token=${CHROME_REFRESH_TOKEN}" \
+              --data-urlencode "grant_type=refresh_token"
+          )
+
+          access_token=$(node -e "const r=JSON.parse(process.argv[1]); if (!r.access_token) { console.error(r.error_description || r.error || 'No access token returned'); process.exit(1); } process.stdout.write(r.access_token);" "$token_response")
+
+          upload_response=$(
+            curl --fail --silent --show-error \
+              --request PUT \
+              --header "Authorization: Bearer ${access_token}" \
+              --header "x-goog-api-version: 1" \
+              --header "Content-Type: application/zip" \
+              --upload-file "$ZIP_NAME" \
+              "https://www.googleapis.com/upload/chromewebstore/v1.1/items/${CHROME_EXTENSION_ID}"
+          )
+
+          echo "$upload_response" | node -e "
+            let text = '';
+            process.stdin.setEncoding('utf8');
+            process.stdin.on('data', c => text += c);
+            process.stdin.on('end', () => {
+              const r = JSON.parse(text);
+              if (r.uploadState !== 'SUCCESS') {
+                console.error('Chrome Web Store upload failed:', JSON.stringify(r, null, 2));
+                process.exit(1);
+              }
+            });
+          "
+
+          publish_response=$(
+            curl --fail --silent --show-error \
+              --request POST \
+              --header "Authorization: Bearer ${access_token}" \
+              --header "x-goog-api-version: 1.1" \
+              --header "Content-Length: 0" \
+              "https://www.googleapis.com/chromewebstore/v1.1/items/${CHROME_EXTENSION_ID}/publish"
+          )
+
+          echo "$publish_response" | node -e "
+            let text = '';
+            process.stdin.setEncoding('utf8');
+            process.stdin.on('data', c => text += c);
+            process.stdin.on('end', () => {
+              const r = JSON.parse(text);
+              console.log(JSON.stringify(r, null, 2));
+              if (!Array.isArray(r.status) || !r.status.includes('OK')) {
+                console.error('Chrome Web Store publish did not succeed.');
+                process.exit(1);
+              }
+            });
+          "
